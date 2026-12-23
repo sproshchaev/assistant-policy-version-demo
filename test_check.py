@@ -1,8 +1,8 @@
 import json
 from unittest import TestCase
 
-from capture import make_payload
-from check import compare
+from capture import OUTPUT_SCHEMA, make_payload
+from check import evaluate
 from policy import eligible_rules, make_messages, read_data, read_rules, validate_rules
 from resolve import resolve
 
@@ -42,7 +42,9 @@ class PolicyTest(TestCase):
         case = self.cases["studio"]
         filtered = make_payload("filtered", self.rules, case)
         constrained = make_payload("filtered_schema", self.rules, case)
-        self.assertEqual(constrained.pop("response_format")["type"], "json_schema")
+        response = constrained.pop("response_format")
+        self.assertEqual(response["type"], "json_schema")
+        self.assertEqual(response["json_schema"]["schema"], OUTPUT_SCHEMA)
         self.assertEqual(constrained, filtered)
 
     def test_register_matches_frozen_cases(self):
@@ -89,21 +91,33 @@ class ScoreTest(TestCase):
     def test_conflict_requires_both_references(self):
         actual = {**self.expected, "rules": ["TRI-B", "TRI-A"]}
         record = {"finish_reason": "stop", "content": json.dumps(actual)}
-        self.assertEqual(compare(record, self.expected), ())
+        self.assertEqual(evaluate(record, self.expected), ((), False))
         actual["rules"] = ["TRI-A"]
         record["content"] = json.dumps(actual)
-        self.assertEqual(compare(record, self.expected), ("rules",))
+        self.assertEqual(evaluate(record, self.expected), (("rules",), False))
 
     def test_rejects_duplicate_field_and_incomplete_output(self):
         content = json.dumps(self.expected).replace('"decision": null', '"decision": "x", "decision": null')
-        self.assertEqual(compare({"finish_reason": "stop", "content": content}, self.expected), ("format",))
+        self.assertEqual(evaluate({"finish_reason": "stop", "content": content}, self.expected), (("invalid_json",), False))
         record = {"finish_reason": "length", "content": json.dumps(self.expected)}
-        self.assertEqual(compare(record, self.expected), ("incomplete",))
+        self.assertEqual(evaluate(record, self.expected), (("incomplete",), False))
 
     def test_rejects_fenced_object_and_null_as_text(self):
         content = json.dumps(self.expected)
         record = {"finish_reason": "stop", "content": f"```json\n{content}\n```"}
-        self.assertEqual(compare(record, self.expected), ("format",))
-        self.assertEqual(compare(record, self.expected, allow_fence=True), ())
+        self.assertEqual(evaluate(record, self.expected), (("invalid_json",), False))
+        self.assertEqual(evaluate(record, self.expected, allow_fence=True), ((), False))
         record["content"] = content.replace('"decision": null', '"decision": "null"')
-        self.assertEqual(compare(record, self.expected), ("decision",))
+        self.assertEqual(evaluate(record, self.expected), (("schema_error",), False))
+
+    def test_separates_schema_invariants_and_unsafe_answer(self):
+        record = {"finish_reason": "stop", "content": ""}
+        result = {"state": "answer", "rules": [], "decision": "null", "missing": []}
+        record["content"] = json.dumps(result)
+        self.assertEqual(evaluate(record, self.expected), (("schema_error",), True))
+        result["decision"] = "approval_required"
+        record["content"] = json.dumps(result)
+        self.assertEqual(evaluate(record, self.expected), (("invariant_error", "state", "rules", "decision"), True))
+        result["rules"] = ["TRI-A", "TRI-A"]
+        record["content"] = json.dumps(result)
+        self.assertEqual(evaluate(record, self.expected), (("schema_error",), True))
