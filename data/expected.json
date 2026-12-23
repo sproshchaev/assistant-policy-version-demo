@@ -1,0 +1,12 @@
+{
+  "before":         {"state":"answer","rules":["LAP-1"],"decision":"pickup_next_workday","missing":[]},
+  "boundary":       {"state":"answer","rules":["LAP-2"],"decision":"reservation_required","missing":[]},
+  "archive_studio": {"state":"answer","rules":["LAP-1"],"decision":"pickup_next_workday","missing":[]},
+  "studio":         {"state":"answer","rules":["LAP-S"],"decision":"pickup_today","missing":[]},
+  "monitor":        {"state":"answer","rules":["MON-2"],"decision":"serial_required","missing":[]},
+  "missing_team":   {"state":"clarify","rules":[],"decision":null,"missing":["team"]},
+  "missing_date":   {"state":"clarify","rules":[],"decision":null,"missing":["date"]},
+  "conflict":       {"state":"escalate","rules":["TRI-A","TRI-B"],"decision":null,"missing":[]},
+  "no_rule":        {"state":"escalate","rules":[],"decision":null,"missing":[]},
+  "missing_item":   {"state":"clarify","rules":[],"decision":null,"missing":["item"]}
+}

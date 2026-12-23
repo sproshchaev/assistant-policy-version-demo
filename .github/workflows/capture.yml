@@ -1,0 +1,72 @@
+name: Capture
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/capture.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check inputs and scoring
+        run: python3 -B -m unittest -v
+      - name: Load the pinned server and model
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 --max-time 180 \
+            https://github.com/ggml-org/llama.cpp/releases/download/b10809/llama-b10809-bin-ubuntu-x64.tar.gz \
+            -o llama.tar.gz
+          curl -fsSL --retry 2 --max-time 180 \
+            https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf \
+            -o model.gguf
+          sha256sum -c <<'FILES'
+          5e34434ddc6d03cd1584f403201aff0d4bd1a5793a72ff7e286532dfd1e4b941  llama.tar.gz
+          6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  model.gguf
+          FILES
+          mkdir llama
+          tar -xzf llama.tar.gz -C llama
+      - name: Record all responses on one CPU server
+        run: |
+          server=$(find "$RUNNER_TEMP/llama" -name llama-server -type f -print -quit)
+          test -n "$server"
+          server_dir=$(dirname "$server")
+          export LD_LIBRARY_PATH="$server_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$server" --version
+          "$server" -m "$RUNNER_TEMP/model.gguf" --host 127.0.0.1 --port 11884 \
+            --ctx-size 4096 --parallel 2 --threads 4 --device none --gpu-layers 0 \
+            --no-op-offload --fit off > "$RUNNER_TEMP/model.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for _ in {1..45}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:11884/health > /dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            tail -50 "$RUNNER_TEMP/model.log"
+            exit 1
+          fi
+          python3 -B capture.py "$RUNNER_TEMP/responses" > capture.jsonl
+          python3 -B check.py capture.jsonl
+          gzip -c capture.jsonl | base64 -w 700 | sed 's/^/CAPTURE /'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw-responses
+          path: capture.jsonl
+          if-no-files-found: error
