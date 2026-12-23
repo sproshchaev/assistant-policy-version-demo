@@ -1,0 +1,8 @@
+{
+  "version": "equipment-policy-v2",
+  "source": "Вымышленный регламент выдачи оборудования, редакция для второго прогона",
+  "timezone": "Europe/Moscow",
+  "teams": ["office", "studio"],
+  "items": ["laptop", "monitor", "tripod", "keyboard"],
+  "decisions": ["pickup_next_workday", "reservation_required", "pickup_today", "serial_required", "approval_required", "appointment_required"]
+}

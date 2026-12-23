@@ -1,7 +1,7 @@
 [
   {"id":"LAP-1","from":"2027-01-01","until":"2027-01-10","team":"*","item":"laptop","priority":0,"decision":"pickup_next_workday","text":"По этой редакции плановая выдача ноутбука предусмотрена на следующий рабочий день."},
   {"id":"LAP-2","from":"2027-01-10","until":null,"team":"*","item":"laptop","priority":0,"decision":"reservation_required","text":"Для выдачи ноутбука требуется предварительное бронирование через внутренний каталог."},
-  {"id":"LAP-S","from":"2027-01-10","until":null,"team":"studio","item":"laptop","priority":1,"decision":"pickup_today","text":"Для студии предусмотрена выдача ноутбука в день обращения. Наличие нужно подтвердить на складе."},
+  {"id":"LAP-S","from":"2027-01-10","until":null,"team":"studio","item":"laptop","priority":1,"decision":"pickup_today","text":"Для студии предварительное бронирование не требуется. Ноутбук можно получить в день обращения после подтверждения наличия на складе."},
   {"id":"MON-2","from":"2027-01-10","until":null,"team":"*","item":"monitor","priority":0,"decision":"serial_required","text":"Перед выдачей монитора нужно указать инвентарный номер рабочего места."},
   {"id":"TRI-A","from":"2027-01-10","until":null,"team":"studio","item":"tripod","priority":1,"decision":"approval_required","text":"Для выдачи штатива студии требуется подтверждение руководителя. Предварительная запись не требуется."},
   {"id":"TRI-B","from":"2027-01-10","until":null,"team":"studio","item":"tripod","priority":1,"decision":"appointment_required","text":"Для выдачи штатива студии требуется предварительная запись. Подтверждение руководителя не требуется."}

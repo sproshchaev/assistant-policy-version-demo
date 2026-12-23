@@ -1,14 +1,15 @@
 import json
 from unittest import TestCase
 
+from capture import make_payload
 from check import compare
-from policy import eligible_rules, make_messages, read_data
+from policy import eligible_rules, make_messages, read_data, read_rules, validate_rules
 from resolve import resolve
 
 
 class PolicyTest(TestCase):
     def setUp(self):
-        self.rules = read_data("rules.json")
+        self.rules = read_rules()
         self.cases = {case["id"]: case for case in read_data("cases.json")}
 
     def ids_for(self, case):
@@ -24,7 +25,9 @@ class PolicyTest(TestCase):
         self.assertEqual(self.ids_for("studio"), ["LAP-2", "LAP-S"])
         self.assertEqual(self.ids_for("conflict"), ["TRI-A", "TRI-B"])
         self.assertEqual(self.ids_for("no_rule"), [])
-        self.assertEqual(self.ids_for("missing_team"), [rule["id"] for rule in self.rules])
+        for case_id in ("missing_team", "missing_date", "missing_item"):
+            case = self.cases[case_id]
+            self.assertEqual(make_messages("assistant", self.rules, case), make_messages("filtered", self.rules, case))
 
     def test_only_context_changes_with_filter(self):
         case = self.cases["boundary"]
@@ -35,11 +38,48 @@ class PolicyTest(TestCase):
         self.assertNotIn("LAP-1", filtered[1]["content"])
         self.assertIn("LAP-2", filtered[1]["content"])
 
+    def test_schema_changes_only_response_format(self):
+        case = self.cases["studio"]
+        filtered = make_payload("filtered", self.rules, case)
+        constrained = make_payload("filtered_schema", self.rules, case)
+        self.assertEqual(constrained.pop("response_format")["type"], "json_schema")
+        self.assertEqual(constrained, filtered)
+
     def test_register_matches_frozen_cases(self):
         expected = read_data("expected.json")
         for case_id, case in self.cases.items():
             with self.subTest(case=case_id):
                 self.assertEqual(resolve(case, self.rules), expected[case_id])
+
+    def test_normalization_keeps_exception_and_missing_fields(self):
+        case = self.cases["studio"]
+        self.assertEqual(resolve({**case, "team": " Studio "}, self.rules)["rules"], ["LAP-S"])
+        self.assertEqual(resolve({**case, "team": " "}, self.rules)["missing"], ["team"])
+        self.assertEqual(resolve({"date": case["date"]}, self.rules)["missing"], ["item", "team"])
+        for changes in ({"team": "*"}, {"team": "unknown"}, {"date": "2027-02-30"}, {"date": "20270110"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                resolve({**case, **changes}, self.rules)
+
+    def test_effective_dates_and_rule_order(self):
+        self.assertEqual(resolve({**self.cases["before"], "date": "2026-12-31"}, self.rules)["state"], "escalate")
+        for case in self.cases.values():
+            with self.subTest(case=case["id"]):
+                self.assertEqual(resolve(case, self.rules), resolve(case, self.rules[::-1]))
+
+    def test_equal_code_with_different_conditions_escalates(self):
+        base = self.rules[1]
+        other = {**base, "id": "OTHER", "text": "Забронируйте минимум за три дня."}
+        case = self.cases["boundary"]
+        self.assertEqual(resolve(case, [base, other])["state"], "escalate")
+        self.assertEqual(resolve(case, [base, {**base, "id": "OTHER"}])["rules"], ["LAP-2", "OTHER"])
+
+    def test_invalid_registry_entries(self):
+        base = self.rules[0]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            validate_rules([base, base])
+        for changes in ({"until": base["from"]}, {"priority": True}, {"team": "unknown"}, {"decision": "null"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_rules([{**base, **changes}])
 
 
 class ScoreTest(TestCase):
