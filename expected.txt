@@ -1,0 +1,18 @@
+case	basic	assistant	filtered
+before	format	rules,missing	missing
+boundary	format	format	missing
+archive_studio	format	format	missing
+studio	format	format	missing
+monitor	format	format	missing
+missing_team	format	format	format
+missing_date	format	rules,decision,missing	rules,decision,missing
+conflict	format	format	state,rules,decision,missing
+no_rule	format	format	state,decision,missing
+missing_item	format	format	format
+
+mode	pass	unfenced_pass	format	incomplete	state	rules	decision	missing
+basic	0	0	10	0	0	0	0	0
+assistant	0	0	8	0	0	2	1	2
+filtered	0	0	2	0	2	2	3	8
+
+register	10/10

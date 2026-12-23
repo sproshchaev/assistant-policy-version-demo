@@ -1,0 +1,13 @@
+name: Check
+
+on: [push, pull_request]
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify the recorded experiment
+        run: ./run.sh
+      - name: Verify date boundaries and scoring
+        run: python3 -B -m unittest -v

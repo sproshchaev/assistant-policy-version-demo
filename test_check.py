@@ -3,6 +3,7 @@ from unittest import TestCase
 
 from check import compare
 from policy import eligible_rules, make_messages, read_data
+from resolve import resolve
 
 
 class PolicyTest(TestCase):
@@ -34,6 +35,12 @@ class PolicyTest(TestCase):
         self.assertNotIn("LAP-1", filtered[1]["content"])
         self.assertIn("LAP-2", filtered[1]["content"])
 
+    def test_register_matches_frozen_cases(self):
+        expected = read_data("expected.json")
+        for case_id, case in self.cases.items():
+            with self.subTest(case=case_id):
+                self.assertEqual(resolve(case, self.rules), expected[case_id])
+
 
 class ScoreTest(TestCase):
     def setUp(self):
@@ -52,3 +59,11 @@ class ScoreTest(TestCase):
         self.assertEqual(compare({"finish_reason": "stop", "content": content}, self.expected), ("format",))
         record = {"finish_reason": "length", "content": json.dumps(self.expected)}
         self.assertEqual(compare(record, self.expected), ("incomplete",))
+
+    def test_rejects_fenced_object_and_null_as_text(self):
+        content = json.dumps(self.expected)
+        record = {"finish_reason": "stop", "content": f"```json\n{content}\n```"}
+        self.assertEqual(compare(record, self.expected), ("format",))
+        self.assertEqual(compare(record, self.expected, allow_fence=True), ())
+        record["content"] = content.replace('"decision": null', '"decision": "null"')
+        self.assertEqual(compare(record, self.expected), ("decision",))

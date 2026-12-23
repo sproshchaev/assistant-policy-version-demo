@@ -2,11 +2,14 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
+import re
 
 from policy import MODES, ROOT, read_data
+from resolve import resolve
 
 
 FIELDS = ("state", "rules", "decision", "missing")
+FENCED_JSON = re.compile(r"\s*```(?:json)?[ \t]*\r?\n(.*?)\r?\n```\s*", re.DOTALL)
 
 
 def parse_unique(pairs):
@@ -18,11 +21,16 @@ def parse_unique(pairs):
     return result
 
 
-def compare(record, expected):
+def compare(record, expected, *, allow_fence=False):
     if record["finish_reason"] != "stop":
         return ("incomplete",)
+    content = record["content"]
+    if allow_fence and isinstance(content, str):
+        match = FENCED_JSON.fullmatch(content)
+        if match:
+            content = match.group(1)
     try:
-        actual = json.loads(record["content"], object_pairs_hook=parse_unique)
+        actual = json.loads(content, object_pairs_hook=parse_unique)
     except (TypeError, ValueError):
         return ("format",)
     if not isinstance(actual, dict) or set(actual) != set(FIELDS):
@@ -41,7 +49,8 @@ def compare(record, expected):
 
 def score(path):
     expected = read_data("expected.json")
-    case_ids = [case["id"] for case in read_data("cases.json")]
+    cases = read_data("cases.json")
+    case_ids = [case["id"] for case in cases]
     if len(case_ids) != len(expected) or set(case_ids) != set(expected):
         raise ValueError("case IDs and reference decisions disagree")
     pairs = {}
@@ -59,14 +68,21 @@ def score(path):
     for case in case_ids:
         cells = []
         for mode in MODES:
-            problems = compare(pairs[case, mode], expected[case])
+            record = pairs[case, mode]
+            problems = compare(record, expected[case])
             totals[mode].update(problems or ("pass",))
+            if not compare(record, expected[case], allow_fence=True):
+                totals[mode]["unfenced_pass"] += 1
             cells.append(",".join(problems) or "OK")
         print("\t".join((case, *cells)))
-    print("\nmode\tpass\tformat\tincomplete\tstate\trules\tdecision\tmissing")
+    summary_fields = ("pass", "unfenced_pass", "format", "incomplete", *FIELDS)
+    print("\n" + "\t".join(("mode", *summary_fields)))
     for mode, counts in totals.items():
-        values = (str(counts[field]) for field in ("pass", "format", "incomplete", *FIELDS))
+        values = (str(counts[field]) for field in summary_fields)
         print("\t".join((mode, *values)))
+    rules = read_data("rules.json")
+    matched = sum(resolve(case, rules) == expected[case["id"]] for case in cases)
+    print(f"\nregister\t{matched}/{len(case_ids)}")
 
 
 if __name__ == "__main__":
