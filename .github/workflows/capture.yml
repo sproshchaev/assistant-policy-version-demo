@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/capture.yml
+      - capture.py
   workflow_dispatch:
 
 permissions:
